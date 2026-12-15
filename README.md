@@ -80,6 +80,18 @@ If the room code doesn't connect (some school or work networks block it), open *
 
 Both players must be on the **same version** of the game.
 
+### Troubleshooting connections
+
+| What you see | What it means | Fix |
+|---|---|---|
+| "No room with that code" | Typo, or the host left / refreshed | Check the code; host clicks **Create room** again |
+| Stuck on "Reaching the room server…" | The PeerJS matchmaking server can't be reached | Try again in a minute, or use **Connect manually** |
+| "Your friend was found, but the direct connection is being blocked…" | Both browsers met, but a router/firewall blocks the direct link | Add a free relay key (below), or try a phone hotspot |
+
+**Relay key (TURN).** Some networks block direct browser-to-browser connections. A relay server fixes this by passing the traffic along. Create a free account at [Open Relay by Metered](https://www.metered.ca/tools/openrelay/) (20 GB/month free), copy your API key, then in the game open **Connection help → relay key**, paste it and click **Save**, on **both** devices. To bake the key into your hosted copy instead, set `DEFAULT_RELAY_KEY` at the top of `src/app.js` and push.
+
+Both players must be on the latest version: refresh the page (Ctrl+F5 / Cmd+Shift+R) after any update.
+
 ---
 
 ## How to play

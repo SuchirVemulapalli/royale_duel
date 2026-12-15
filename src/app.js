@@ -2,6 +2,17 @@
 const {W,H,RIVER,BRIDGES,C,U,TOWERS}=Sim;
 const TICK=1/30, SEND_EVERY=0.05, PREFIX='royaleduel-v2-';
 const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
+// Optional relay (TURN) for networks that block direct connections. Get a free key at https://www.metered.ca/tools/openrelay/
+// and paste it in the menu ("Connection help") or set it here.
+const DEFAULT_RELAY_KEY='';
+function relayKey(){ try{ return localStorage.getItem('rd-relay')||DEFAULT_RELAY_KEY; }catch(e){ return DEFAULT_RELAY_KEY; } }
+async function getIce(){
+  const key=relayKey(); if(!key) return ICE;
+  try{ const r=await fetch('https://openrelayproject.metered.ca/api/v1/turn/credentials?apiKey='+encodeURIComponent(key)); const extra=await r.json();
+    if(Array.isArray(extra)&&extra.length) return {iceServers:[...ICE.iceServers,...extra]}; }catch(e){}
+  return ICE;
+}
+const BLOCKED_MSG='Your friend was found, but the direct connection is being blocked by one of your networks. Fix: add a free relay key under "Connection help" (both players), or try a phone hotspot.';
 const $=id=>document.getElementById(id);
 const picCache=new Map();
 function cardPic(k){ if(picCache.has(k)) return picCache.get(k); const c=C[k]; const cv2=document.createElement('canvas'); cv2.width=cv2.height=96; const x=cv2.getContext('2d');
@@ -91,27 +102,29 @@ function onMsg(m){
 function onClose(){ if(mode==='host'||mode==='guest'){ transport=null; showOver('Disconnected','Your friend left the game.',false); } }
 function teardown(){ try{peer&&peer.destroy();}catch(e){} try{pc&&pc.close();}catch(e){} peer=null;pc=null;transport=null;mode=null;G=null;view=null;prevSnap=null;guestDeck=null; }
 function makeCode(){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return Array.from({length:5},()=>a[Math.random()*a.length|0]).join('');}
-function hostRoom(){
+async function hostRoom(){
   if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
   teardown(); const code=makeCode(); status('Opening room…');
-  peer=new Peer(PREFIX+code,{config:ICE,debug:1});
+  const cfg=await getIce();
+  peer=new Peer(PREFIX+code,{config:cfg,debug:1});
   peer.on('open',()=>{ $('roomCode').textContent=code; status('Send this code to your friend. Waiting for them to join…'); });
   peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
-  peer.on('connection',conn=>{ if(transport){conn.close();return;} status('Friend found, opening direct connection…');
+  peer.on('connection',conn=>{ if(transport){conn.close();return;} status('Friend found, opening direct connection…'); const t=setTimeout(()=>{ if(!transport) status(BLOCKED_MSG); },15000);
     conn.on('open',()=>bindTransport({send:o=>conn.open&&conn.send(o)},true)); conn.on('data',onMsg); conn.on('close',onClose); });
   peer.on('error',e=>{ if(e.type==='unavailable-id') hostRoom(); else status('Room error: '+(e.type||e.message)); });
 }
 let joinTimer=0;
-function joinRoom(){
+async function joinRoom(){
   const code=$('joinCode').value.trim().toUpperCase();
   if(code.length!==5){status('Enter the 5-letter code.');return;}
   if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
   teardown(); status('Reaching the room server…');
+  const cfg=await getIce();
   // Pick our own ID (like the host does) instead of asking the server for one.
-  peer=new Peer(PREFIX+'g-'+makeCode()+makeCode(),{config:ICE,debug:1});
+  peer=new Peer(PREFIX+'g-'+makeCode()+makeCode(),{config:cfg,debug:1});
   clearTimeout(joinTimer);
   joinTimer=setTimeout(()=>{ if(!transport) status('Still connecting… Check the code, make sure your friend is still on the "Waiting" screen, or use "Connect manually" below.'); },15000);
-  peer.on('open',()=>{ status('Found the server, connecting to the room…');
+  peer.on('open',()=>{ status('Found the server, connecting to the room…'); clearTimeout(joinTimer); joinTimer=setTimeout(()=>{ if(!transport) status(BLOCKED_MSG); },15000);
     const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
     conn.on('open',()=>{ clearTimeout(joinTimer); bindTransport({send:o=>conn.open&&conn.send(o)},false); });
     conn.on('data',onMsg); conn.on('close',onClose);
@@ -126,10 +139,10 @@ function iceDone(c){return new Promise(r=>{ if(c.iceGatheringState==='complete')
   c.addEventListener('icegatheringstatechange',()=>{ if(c.iceGatheringState==='complete'){clearTimeout(t);r();} }); });}
 function wireDC(ch,isHost){ ch.onopen=()=>bindTransport({send:o=>ch.readyState==='open'&&ch.send(JSON.stringify(o))},isHost);
   ch.onmessage=e=>{try{onMsg(JSON.parse(e.data));}catch(err){}}; ch.onclose=onClose; }
-async function manualHost(){ teardown(); pc=new RTCPeerConnection(ICE); wireDC(pc.createDataChannel('game',{ordered:true}),true);
+async function manualHost(){ teardown(); pc=new RTCPeerConnection(await getIce()); wireDC(pc.createDataChannel('game',{ordered:true}),true);
   await pc.setLocalDescription(await pc.createOffer()); await iceDone(pc); $('mOffer').value=enc(pc.localDescription); $('mHostBox').classList.remove('hidden'); }
 async function manualConnect(){ try{ await pc.setRemoteDescription(dec($('mAnswerIn').value)); }catch(e){ toast('That reply does not look right.'); } }
-async function manualJoin(){ try{ teardown(); pc=new RTCPeerConnection(ICE); pc.ondatachannel=e=>wireDC(e.channel,false);
+async function manualJoin(){ try{ teardown(); pc=new RTCPeerConnection(await getIce()); pc.ondatachannel=e=>wireDC(e.channel,false);
   await pc.setRemoteDescription(dec($('mOfferIn').value)); await pc.setLocalDescription(await pc.createAnswer()); await iceDone(pc);
   $('mAnswer').value=enc(pc.localDescription); $('mJoinBox').classList.remove('hidden'); }catch(e){ toast('That invite does not look right.'); } }
 
@@ -220,6 +233,7 @@ addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return; if(e.key>
 $('btnHost').onclick=hostRoom; $('btnJoin').onclick=joinRoom;
 $('joinCode').addEventListener('keydown',e=>{ if(e.key==='Enter') joinRoom(); });
 $('btnBot').onclick=()=>{ teardown(); mode='bot'; startGame(); };
+$('relayKey').value=relayKey(); $('relaySave').onclick=()=>{ try{ localStorage.setItem('rd-relay',$('relayKey').value.trim()); }catch(e){} toast($('relayKey').value.trim()?'Relay key saved':'Relay key cleared'); };
 $('mHost').onclick=manualHost; $('mConnect').onclick=manualConnect; $('mJoin').onclick=manualJoin;
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{ const t=$(b.dataset.copy); t.select(); try{await navigator.clipboard.writeText(t.value);toast('Copied');}catch(e){document.execCommand('copy');toast('Copied');} });
 $('btnRematch').onclick=()=>{ if(mode==='bot'||mode==='host') startGame(); else if(mode==='guest'&&transport){ transport.send({t:'rematch'}); $('btnRematch').disabled=true; $('ovMsg').textContent='Starting rematch…'; } };

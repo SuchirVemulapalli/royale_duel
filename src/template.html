@@ -110,6 +110,15 @@ canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
     <div class="card"><h2>Practice</h2><button id="btnBot" class="alt">Play vs bot</button></div>
     <div class="card">
       <details>
+        <summary>Connection help: relay key</summary>
+        <div style="margin-top:12px;font-size:14px">
+          <p style="font-size:14px">If you see "the direct connection is being blocked", some networks (school/work Wi-Fi, some routers) need a relay. Get a free key from <a href="https://www.metered.ca/tools/openrelay/" target="_blank" rel="noopener" style="color:var(--gold)">Open Relay by Metered</a> and paste it here on <b>both</b> devices.</p>
+          <div class="row"><input id="relayKey" placeholder="Relay API key (optional)" autocomplete="off" style="text-transform:none;letter-spacing:0;font-weight:400"><button id="relaySave" class="alt">Save</button></div>
+        </div>
+      </details>
+    </div>
+    <div class="card">
+      <details>
         <summary>Room code not working? Connect manually (copy &amp; paste)</summary>
         <div style="margin-top:12px">
           <p style="font-size:14px">Use this if the room server is blocked. Send the texts to each other in any chat app.</p>
