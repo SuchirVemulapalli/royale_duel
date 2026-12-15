@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Royale Duel</title>
+<style>
+:root{--bg:#1b2233;--panel:#26304a;--ink:#f3f1ea;--muted:#9aa6c4;--elixir:#d946ef;--gold:#f5c542}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:12px 18px;background:var(--gold);color:#2a1d00;font-weight:700;min-height:44px}
+button.alt{background:#3a4566;color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+input,textarea{font:inherit;font-size:16px;border-radius:10px;border:2px solid #3a4566;background:#141a28;color:var(--ink);padding:10px}
+textarea{width:100%;height:70px;font-size:12px;resize:none;user-select:text;-webkit-user-select:text}
+.hidden{display:none!important}
+#menu{position:fixed;inset:0;overflow:auto;display:flex;justify-content:center;padding:24px 16px;touch-action:auto}
+#menu .box{width:100%;max-width:480px}
+#menu h1{font-size:44px;line-height:1.05;margin:8px 0 4px;color:var(--gold)}
+#menu p{color:var(--muted);margin:0 0 18px}
+.card{background:var(--panel);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:18px;margin:0 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1 1 120px;text-transform:uppercase;letter-spacing:3px;font-weight:700}
+#roomCode{font-size:34px;font-weight:800;letter-spacing:6px;color:var(--gold)}
+#status{min-height:1.4em;color:var(--muted);font-size:14px;margin-top:8px}
+#deckSum{display:flex;gap:4px;flex-wrap:wrap;font-size:28px;margin-bottom:6px}
+#deckSum img.pic{width:44px;height:44px;border-radius:8px;display:block}
+#deckSum span{position:relative}
+#deckSum sup{position:absolute;right:2px;bottom:2px;background:#000a;border-radius:4px;padding:0 3px;font-size:10px;color:var(--elixir);font-weight:800}
+#deckSum .tt{margin-left:auto;opacity:.85}
+#deckAvg{font-size:13px;color:var(--muted);margin-bottom:10px}
+details summary{cursor:pointer;color:var(--muted);font-size:14px}
+/* deck builder */
+#builder{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5;touch-action:auto}
+#builder header{padding:10px 12px;background:#141a28;display:flex;flex-direction:column;gap:8px}
+#dbSlots{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.slot{background:#26304a;border:2px solid #3a4566;border-radius:8px;min-height:74px;text-align:center;padding:3px 2px;position:relative;cursor:pointer;font-size:10px;color:var(--muted);display:flex;flex-direction:column;justify-content:center}
+.slot.special{border-color:#7c3aed}
+.slot.evo{background:linear-gradient(#5b21b6,#26304a)} .slot.hero{background:linear-gradient(#b45309,#26304a)}
+.slot .pic{width:100%;max-width:42px;aspect-ratio:1;border-radius:6px;display:block;margin:0 auto}.slot .nm{font-size:10px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .cst{position:absolute;top:-6px;left:-4px;background:var(--elixir);color:#fff;font-weight:800;font-size:11px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center}
+.modes{display:flex;gap:2px;justify-content:center;margin-top:2px}
+.mode{min-height:22px;padding:1px 4px;font-size:9px;border-radius:5px;background:#3a4566;color:var(--ink)}
+.mode.on{background:var(--elixir);color:#fff}
+#dbTower{display:flex;gap:6px;overflow-x:auto}
+.tw{min-height:40px;padding:6px 10px;font-size:13px;background:#3a4566;color:var(--ink);white-space:nowrap;display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
+.tw small{font-weight:400;color:var(--muted);font-size:11px}.tw.on{outline:2px solid var(--gold)}
+#dbTabs{display:flex;gap:6px;overflow-x:auto}
+#dbTabs button{min-height:34px;padding:4px 12px;font-size:13px;background:#3a4566;color:var(--ink);white-space:nowrap}
+#dbTabs button.on{background:var(--gold);color:#2a1d00}
+#dbGrid{flex:1;overflow:auto;padding:10px 12px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;align-content:start}
+.dbc{position:relative;background:#26304a;border:2px solid var(--rar);color:var(--ink);padding:8px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:1px;font-weight:600;min-height:110px}
+.dbc.in{background:#3b4a75;box-shadow:inset 0 0 0 2px var(--gold)}
+.dbc .pic{width:64px;height:64px;border-radius:10px;display:block}.dbc .nm{font-size:12px;text-align:center;line-height:1.15}.dbc .st{font-size:10px;color:var(--muted);font-weight:400;text-align:center}
+.dbc .cst{position:absolute;top:4px;left:4px;background:var(--elixir);color:#fff;font-size:11px;border-radius:9px;padding:0 5px;font-weight:800}
+.dbc .tags{display:flex;gap:3px}.dbc .tags i{font-style:normal;font-size:9px;background:#7c3aed;border-radius:4px;padding:0 3px}
+#dbFoot{position:fixed;left:0;right:0;bottom:0;padding:10px 12px;background:#141a28;display:flex;gap:10px;align-items:center;z-index:6}
+#dbMsg{color:var(--muted);font-size:13px;flex:1}
+/* game */
+#game{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center}
+#arenaWrap{flex:1;display:flex;align-items:center;justify-content:center;width:100%;position:relative}
+canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
+#abBar{width:100%;max-width:560px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:0 8px;min-height:0}
+.abBtn{min-height:36px;padding:4px 12px;font-size:13px;background:linear-gradient(#facc15,#d97706);color:#2a1d00}
+.abBtn b{background:var(--elixir);color:#fff;border-radius:8px;padding:0 5px;margin-left:3px}
+.abBtn.off{filter:grayscale(.8) brightness(.7)}
+#bar{width:100%;max-width:560px;padding:6px 8px 10px;display:grid;grid-template-columns:54px repeat(4,minmax(0,1fr));gap:6px;align-items:end}
+#next{text-align:center;font-size:11px;color:var(--muted)}
+#next .ic{background:#141a28;border-radius:8px;opacity:.85;min-height:40px}
+.cardBtn{position:relative;background:linear-gradient(#3a4a75,#2b3757);border:2px solid #4b5c8c;border-radius:10px;padding:6px 2px 4px;text-align:center;color:var(--ink);cursor:pointer;min-height:84px;transition:transform .08s}
+.cardBtn .pic{width:100%;max-width:64px;aspect-ratio:1;border-radius:8px;display:block;margin:0 auto 2px}
+.cardBtn .mir{position:absolute;right:4px;top:40px;font-size:16px}
+#next .pic{width:100%;border-radius:8px;display:block}
+.cardBtn .nm{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cardBtn .cost{position:absolute;top:-8px;left:-6px;background:var(--elixir);color:#fff;font-weight:800;font-size:13px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff3}
+.cardBtn .badge{position:absolute;top:-8px;right:-4px;font-size:9px;font-weight:800;border-radius:6px;padding:1px 4px}
+.badge.evo{background:#a855f7;color:#fff}.badge.hero{background:#f59e0b;color:#2a1d00}
+.cardBtn.evo{border-color:#c084fc;box-shadow:0 0 10px #a855f7}
+.cardBtn.sel{border-color:var(--gold);transform:translateY(-8px);box-shadow:0 0 0 2px var(--gold)}
+.cardBtn.poor{filter:grayscale(.85) brightness(.75)}
+#elix{grid-column:1/-1;height:20px;background:#141a28;border-radius:10px;position:relative;overflow:hidden}
+#elixFill{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#a21caf,var(--elixir));transition:width .1s linear}
+#elixTicks{position:absolute;inset:0;display:grid;grid-template-columns:repeat(10,1fr)}
+#elixTicks i{border-right:1px solid #0006}
+#elixNum{position:absolute;left:8px;top:0;font-weight:800;font-size:14px;line-height:20px;text-shadow:0 1px 2px #000}
+#overlay{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:16px;z-index:7}
+#overlay .card{text-align:center;max-width:360px;width:100%}
+#overlay h2{font-size:40px;margin:4px 0}
+#ovMsg{color:var(--muted);margin-bottom:14px}
+#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;z-index:9}
+</style>
+</head>
+<body>
+<div id="menu">
+  <div class="box">
+    <h1>Royale Duel</h1>
+    <p>All 124 cards at max level (16). Browser to browser, no game server.</p>
+    <div class="card">
+      <h2>Your deck</h2>
+      <div id="deckSum"></div><div id="deckAvg"></div>
+      <button id="btnDeck" class="alt">Edit deck</button>
+    </div>
+    <div class="card">
+      <h2>Play a friend</h2>
+      <div class="row"><button id="btnHost">Create room</button><span id="roomCode"></span></div>
+      <div class="row" style="margin-top:12px"><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off"><button id="btnJoin" class="alt">Join</button></div>
+      <div id="status"></div>
+    </div>
+    <div class="card"><h2>Practice</h2><button id="btnBot" class="alt">Play vs bot</button></div>
+    <div class="card">
+      <details>
+        <summary>Room code not working? Connect manually (copy &amp; paste)</summary>
+        <div style="margin-top:12px">
+          <p style="font-size:14px">Use this if the room server is blocked. Send the texts to each other in any chat app.</p>
+          <div class="row"><button id="mHost" class="alt">I'm hosting: make invite</button></div>
+          <div id="mHostBox" class="hidden" style="margin-top:10px">
+            <textarea id="mOffer" readonly></textarea>
+            <div class="row" style="margin:6px 0 10px"><button class="alt" data-copy="mOffer">Copy invite</button></div>
+            <textarea id="mAnswerIn" placeholder="Paste your friend's reply here"></textarea>
+            <div class="row" style="margin-top:6px"><button id="mConnect">Connect</button></div>
+          </div>
+          <div style="margin-top:14px">
+            <textarea id="mOfferIn" placeholder="Joining? Paste the host's invite here"></textarea>
+            <div class="row" style="margin-top:6px"><button id="mJoin" class="alt">Make reply</button></div>
+            <div id="mJoinBox" class="hidden" style="margin-top:10px"><textarea id="mAnswer" readonly></textarea>
+              <div class="row" style="margin-top:6px"><button class="alt" data-copy="mAnswer">Copy reply</button></div></div>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div id="builder" class="hidden">
+  <header>
+    <div id="dbSlots"></div>
+    <div id="dbTower"></div>
+    <div id="dbTabs"><button class="on" data-f="all">All</button><button data-f="common">Common</button><button data-f="rare">Rare</button><button data-f="epic">Epic</button><button data-f="legendary">Legendary</button><button data-f="champion">Champion</button><button data-f="spell">Spells</button></div>
+  </header>
+  <div id="dbGrid"></div>
+  <div id="dbFoot"><span id="dbMsg"></span><button id="dbRandom" class="alt">Random</button><button id="dbDone">Done</button></div>
+</div>
+
+<div id="game" class="hidden">
+  <div id="arenaWrap"><canvas id="cv"></canvas></div>
+  <div id="abBar"></div>
+  <div id="bar">
+    <div id="next"><div class="ic" id="nextIc"></div>Next</div>
+    <div class="cardBtn" data-i="0"></div><div class="cardBtn" data-i="1"></div>
+    <div class="cardBtn" data-i="2"></div><div class="cardBtn" data-i="3"></div>
+    <div id="elix"><div id="elixFill"></div><div id="elixTicks"></div><div id="elixNum">5</div></div>
+  </div>
+</div>
+
+<div id="overlay" class="hidden"><div class="card"><h2 id="ovTitle"></h2><div id="ovMsg"></div>
+  <div class="row" style="justify-content:center"><button id="btnRematch">Rematch</button><button id="btnMenu" class="alt">Menu</button></div></div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script id="data">/*DATA*/</script>
+<script id="sim">/*SIM*/</script>
+<script id="art">/*ART*/</script>
+<script id="app">/*APP*/</script>
+</body>
+</html>
