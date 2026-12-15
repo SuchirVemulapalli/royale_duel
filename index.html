@@ -1873,14 +1873,23 @@ $('btnRematch').onclick=()=>{ if(mode==='bot'||mode==='host') startGame(); else 
 $('btnMenu').onclick=()=>{ teardown(); $('roomCode').textContent=''; status(''); shownOver=false; showMenu(); };
 
 /* ---------------- main loop ---------------- */
-let acc=0,last=performance.now(),sendT=0;
-function frame(now){
-  const dt=Math.min(.1,(now-last)/1000); last=now;
-  if((mode==='host'||mode==='bot')&&G){
-    acc+=dt; while(acc>=TICK){ Sim.step(G,TICK); if(mode==='bot') Sim.botThink(G,1,TICK,botState); acc-=TICK; }
-    view=Sim.snapshot(G,0);
-    if(mode==='host'&&transport){ sendT+=dt; if(sendT>=SEND_EVERY){ sendT=0; transport.send({t:'s',s:Sim.snapshot(G,1)}); } }
-  }
+// The host simulation runs on a Web Worker timer, not on requestAnimationFrame: browsers pause
+// animation frames (and slow normal timers to ~1/s) for background or hidden windows, which would
+// freeze the match for both players. Worker messages keep arriving, so the game keeps running.
+let acc=0,lastSim=performance.now(),sendT=0;
+function simTick(){
+  const now=performance.now(); const dt=Math.min(1,(now-lastSim)/1000); lastSim=now;
+  if(!((mode==='host'||mode==='bot')&&G)) { acc=0; return; }
+  acc+=dt; let n=0;
+  while(acc>=TICK&&n<40){ Sim.step(G,TICK); if(mode==='bot') Sim.botThink(G,1,TICK,botState); acc-=TICK; n++; }
+  if(n>=40) acc=0;
+  if(mode==='host'&&transport){ sendT+=dt; if(sendT>=SEND_EVERY){ sendT=0; transport.send({t:'s',s:Sim.snapshot(G,1)}); } }
+}
+let ticker=null;
+try{ ticker=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000/60)'],{type:'text/javascript'}))); ticker.onmessage=simTick; }
+catch(e){ setInterval(simTick,1000/60); }
+function frame(){
+  if((mode==='host'||mode==='bot')&&G) view=Sim.snapshot(G,0);
   if(mode&&!$('game').classList.contains('hidden')){ render(); updateBar(); checkOver(); }
   requestAnimationFrame(frame);
 }
