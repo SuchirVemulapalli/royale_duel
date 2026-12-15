@@ -28,7 +28,7 @@ function relayStart(code,role,onMsgRaw,onReady,attempt=0){
   cl.on('message',(t,buf)=>{ let m; try{ m=JSON.parse(buf.toString()); }catch(e){ return; } onMsgRaw(m,r); });
   return r;
 }
-const BLOCKED_MSG='Could not connect through the direct link or the relay. Check both devices are online, then try a new room, a phone hotspot, or "Connect manually".';
+const BLOCKED_MSG='Could not connect through the direct link or the relay. Check both devices are online, then create a new invite link, try a phone hotspot, or add a relay key under "Connection help".';
 const $=id=>document.getElementById(id);
 const picCache=new Map();
 function cardPic(k){ if(picCache.has(k)) return picCache.get(k); const c=C[k]; const cv2=document.createElement('canvas'); cv2.width=cv2.height=96; const x=cv2.getContext('2d');
@@ -129,11 +129,11 @@ function hostRelay(code){
   },ok=>{ if(!ok&&!transport) console.warn('Relay unavailable'); });
 }
 async function hostRoom(){
-  if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
+  if(!window.Peer){status('Could not load the connection library. Check your internet connection and refresh.');return;}
   teardown(); const code=makeCode(); status('Opening room…');
   const cfg=await getIce();
   peer=new Peer(PREFIX+code,{config:cfg,debug:1});
-  peer.on('open',()=>{ $('roomCode').textContent=code; status('Send this code to your friend. Waiting for them to join…'); });
+  peer.on('open',()=>{ $('roomCode').textContent=code; $('inviteLink').value=inviteLink(code); $('inviteBox').classList.remove('hidden'); status('Send the link to your friend. Waiting for them to join…'); });
   hostRelay(code);
   peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
   peer.on('connection',conn=>{ if(transport){conn.close();return;} status('Friend found, opening direct connection…');
@@ -154,13 +154,13 @@ function guestRelay(code){
 async function joinRoom(){
   const code=$('joinCode').value.trim().toUpperCase();
   if(code.length!==5){status('Enter the 5-letter code.');return;}
-  if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
+  if(!window.Peer){status('Could not load the connection library. Check your internet connection and refresh.');return;}
   teardown(); status('Reaching the room server…');
   const cfg=await getIce();
   // Pick our own ID (like the host does) instead of asking the server for one.
   peer=new Peer(PREFIX+'g-'+makeCode()+makeCode(),{config:cfg,debug:1});
   clearTimeout(joinTimer);
-  joinTimer=setTimeout(()=>{ if(!transport) status('Still connecting… Check the code, make sure your friend is still on the "Waiting" screen, or use "Connect manually" below.'); },15000);
+  joinTimer=setTimeout(()=>{ if(!transport) status('Still connecting… Check the code, make sure your friend is still on the "Waiting" screen, or ask them to create a new invite link.'); },15000);
   peer.on('open',()=>{ status('Found the server, connecting to the room…'); clearTimeout(joinTimer); joinTimer=setTimeout(()=>{ if(!transport) guestRelay(code); },6000);
     const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
     conn.on('open',()=>{ clearTimeout(joinTimer); bindTransport({send:o=>conn.open&&conn.send(o)},false); });
@@ -170,18 +170,6 @@ async function joinRoom(){
   peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
   peer.on('error',e=>{ clearTimeout(joinTimer); if(e.type==='peer-unavailable') status('No room with that code. Check the code, or ask your friend to create a new room.'); else if(!transport) guestRelay(code); });
 }
-const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
-const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
-function iceDone(c){return new Promise(r=>{ if(c.iceGatheringState==='complete') return r(); const t=setTimeout(r,5000);
-  c.addEventListener('icegatheringstatechange',()=>{ if(c.iceGatheringState==='complete'){clearTimeout(t);r();} }); });}
-function wireDC(ch,isHost){ ch.onopen=()=>bindTransport({send:o=>ch.readyState==='open'&&ch.send(JSON.stringify(o))},isHost);
-  ch.onmessage=e=>{try{onMsg(JSON.parse(e.data));}catch(err){}}; ch.onclose=onClose; }
-async function manualHost(){ teardown(); pc=new RTCPeerConnection(await getIce()); wireDC(pc.createDataChannel('game',{ordered:true}),true);
-  await pc.setLocalDescription(await pc.createOffer()); await iceDone(pc); $('mOffer').value=enc(pc.localDescription); $('mHostBox').classList.remove('hidden'); }
-async function manualConnect(){ try{ await pc.setRemoteDescription(dec($('mAnswerIn').value)); }catch(e){ toast('That reply does not look right.'); } }
-async function manualJoin(){ try{ teardown(); pc=new RTCPeerConnection(await getIce()); pc.ondatachannel=e=>wireDC(e.channel,false);
-  await pc.setRemoteDescription(dec($('mOfferIn').value)); await pc.setLocalDescription(await pc.createAnswer()); await iceDone(pc);
-  $('mAnswer').value=enc(pc.localDescription); $('mJoinBox').classList.remove('hidden'); }catch(e){ toast('That invite does not look right.'); } }
 
 /* ---------------- game flow ---------------- */
 function startGame(){
@@ -200,8 +188,9 @@ function checkOver(){ if(!view) return;
 
 /* ---------------- rendering ---------------- */
 const cv=$('cv'), ctx=cv.getContext('2d'); let tile=20;
-function resize(){ const wrap=$('arenaWrap'),aw=wrap.clientWidth-8,ah=wrap.clientHeight-8; tile=Math.max(8,Math.min(aw/W,ah/H));
-  const dpr=window.devicePixelRatio||1; cv.style.width=W*tile+'px'; cv.style.height=H*tile+'px'; cv.width=Math.round(W*tile*dpr); cv.height=Math.round(H*tile*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); }
+const PX=1.3, PY=1.25;
+function resize(){ const wrap=$('arenaWrap'),aw=wrap.clientWidth,ah=wrap.clientHeight; tile=Math.max(8,Math.min(aw/(W+2*PX),ah/(H+2*PY)));
+  const dpr=window.devicePixelRatio||1; const CW=(W+2*PX)*tile, CH=(H+2*PY)*tile; cv.style.width=CW+'px'; cv.style.height=CH+'px'; cv.width=Math.round(CW*dpr); cv.height=Math.round(CH*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); }
 addEventListener('resize',resize);
 const sx=x=>(mySide===1?W-x:x)*tile, sy=y=>(mySide===1?H-y:y)*tile;
 const wx=px=>mySide===1?W-px/tile:px/tile, wy=py=>mySide===1?H-py/tile:py/tile;
@@ -216,22 +205,36 @@ function render(){
   const key=view&&selected>=0?view.hand[selected]:null;
   const realKey=key==='mirror'?view.mirror:key;
   const pg={ents:E,last:[null,null]}; if(view) pg.last[mySide]=view.mirror?{k:view.mirror}:null;
-  Art.frame(ctx,{view,E,tile,mySide,sx,sy,W,H,byId:id=>map.get(id),underlay:()=>{
+  Art.frame(ctx,{view,E,tile,mySide,sx,sy,W,H,PX,PY,byId:id=>map.get(id),underlay:()=>{
     if(realKey&&C[realKey].t!=='spell'){ ctx.fillStyle='rgba(185,28,28,.2)';
       for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(!Sim.canPlace(pg,mySide,key,x+.5,y+.5)) ctx.fillRect(sx(x+.5)-tile/2,sy(y+.5)-tile/2,tile,tile); } }});
-  if(!view){ ctx.fillStyle='#000a'; ctx.fillRect(0,Hp/2-24,Wp,48); ctx.fillStyle='#fff'; ctx.font='bold 18px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('Waiting for host…',Wp/2,Hp/2); return; }
+  const CWp=(W+2*PX)*tile, OXp=PX*tile, OYp=PY*tile;
+  if(!view){ ctx.save(); ctx.translate(OXp,OYp); ctx.fillStyle='#000a'; ctx.fillRect(0,Hp/2-24,Wp,48); ctx.fillStyle='#fff'; ctx.font='bold 18px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('Waiting for host…',Wp/2,Hp/2); ctx.restore(); return; }
+  ctx.save(); ctx.translate(OXp,OYp);
   if(key&&pointer){ const x=wx(pointer.x),y=wy(pointer.y), c=C[realKey]; if(c){ const ok=Sim.canPlace(pg,mySide,key,x,y);
     ctx.globalAlpha=.55; if(c.t==='spell'&&c.sp&&c.sp.r){ ctx.fillStyle=ok?'rgba(255,255,255,.18)':'rgba(255,0,0,.2)'; ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(pointer.x,pointer.y,c.sp.r*tile,0,7); ctx.fill(); ctx.stroke(); }
     else if(ok&&c.u){ const ref=c.u[0][0]; const sk=typeof ref==='string'?ref:realKey; Art.sample(ctx,sk,0,pointer.x,pointer.y,tile/7,now); }
     if(!ok||c.t==='spell'){ ctx.font=`${Math.round(tile*1.2)}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=ok?'#fff':'#f00'; ctx.fillText(ok?c.ic:'✖',pointer.x,pointer.y); }
     ctx.globalAlpha=1; } }
+  ctx.restore();
+  // HUD: timer plaque (top right) and crown badges (right edge)
   const rem=Math.max(0,(view.ot?view.limit+view.otLen:view.limit)-view.time), m=Math.floor(rem/60), s=Math.floor(rem%60).toString().padStart(2,'0');
   const mult=view.ot?(view.time-view.limit<60?2:3):rem<=60?2:1;
-  ctx.fillStyle='#000a'; ctx.beginPath(); ctx.roundRect(Wp-100,6,94,mult>1?46:30,8); ctx.fill(); ctx.fillStyle='#fff'; ctx.font='bold 18px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText(`${view.ot?'OT ':''}${m}:${s}`,Wp-53,21); if(mult>1){ ctx.fillStyle='#f0abfc'; ctx.font='bold 12px system-ui'; ctx.fillText(mult+'× elixir',Wp-53,41); }
-  const c=view.crowns; ctx.fillStyle='#000a'; ctx.beginPath(); ctx.roundRect(6,6,64,52,8); ctx.fill(); ctx.font='bold 16px system-ui'; ctx.textAlign='left';
-  ctx.fillStyle='#fca5a5'; ctx.fillText('👑 '+c[1-mySide],12,21); ctx.fillStyle='#93c5fd'; ctx.fillText('👑 '+c[mySide],12,44);
+  const bw=Math.max(78,tile*3.6), bh=Math.max(40,tile*1.75), bx=CWp-bw-6, by=6;
+  plaque(bx,by,bw,bh,'#1f3a1c','#0f220d'); ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='#e7f5d8'; ctx.font=`800 ${Math.max(9,bh*.26)|0}px system-ui`; ctx.fillText(view.ot?'OVERTIME':'TIME LEFT',bx+bw/2,by+bh*.3);
+  ctx.fillStyle='#fff'; ctx.font=`900 ${Math.max(14,bh*.42)|0}px system-ui`; ctx.fillText(`${m}:${s}`,bx+bw/2,by+bh*.68);
+  if(mult>1){ const tw=bw*.9; plaque(bx+(bw-tw)/2,by+bh+4,tw,bh*.5,'#7e22ce','#4c1d95'); ctx.fillStyle='#fff'; ctx.font=`800 ${Math.max(10,bh*.26)|0}px system-ui`; ctx.fillText(mult+'× ELIXIR',bx+bw/2,by+bh+4+bh*.25); }
+  const c=view.crowns, cx=CWp-tile*.75, mid=OYp+16*tile;
+  crownBadge(cx,mid-tile*2.3,c[1-mySide],'#dc2626'); crownBadge(cx,mid+tile*2.3,c[mySide],'#2563eb');
 }
+function plaque(x,y,w,h,fill,edge){ ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.roundRect(x+2,y+3,w,h,8); ctx.fill();
+  ctx.fillStyle=edge; ctx.beginPath(); ctx.roundRect(x,y,w,h,8); ctx.fill(); ctx.fillStyle=fill; ctx.beginPath(); ctx.roundRect(x+2,y+2,w-4,h-4,6); ctx.fill(); }
+function crownBadge(x,y,n,col){ const r=Math.max(14,tile*.7);
+  ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(x+2,y+3,r,0,7); ctx.fill();
+  ctx.fillStyle='#2b1a0e'; ctx.beginPath(); ctx.arc(x,y,r,0,7); ctx.fill(); ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,r-3,0,7); ctx.fill();
+  ctx.fillStyle='#facc15'; ctx.strokeStyle='#2b1a0e'; ctx.lineWidth=1.5; const k=r*.5; ctx.beginPath(); ctx.moveTo(x-k,y-k*.1); ctx.lineTo(x-k,y-k*.9); ctx.lineTo(x-k*.45,y-k*.4); ctx.lineTo(x,y-k*1.05); ctx.lineTo(x+k*.45,y-k*.4); ctx.lineTo(x+k,y-k*.9); ctx.lineTo(x+k,y-k*.1); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.font=`900 ${r*.75|0}px system-ui`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineWidth=3; ctx.strokeText(n,x,y+r*.45); ctx.fillText(n,x,y+r*.45); }
 
 /* ---------------- card bar & abilities ---------------- */
 const cardEls=[...document.querySelectorAll('.cardBtn')]; let barKey='';
@@ -253,7 +256,7 @@ $('abBar').addEventListener('pointerdown',e=>{ const b=e.target.closest('[data-a
 
 /* ---------------- input ---------------- */
 cardEls.forEach(b=>b.addEventListener('pointerdown',e=>{ e.preventDefault(); const i=+b.dataset.i; selected=selected===i?-1:i; barKey=''; }));
-function canvasPoint(e){ const r=cv.getBoundingClientRect(); const x=e.clientX-r.left,y=e.clientY-r.top; return (x>=0&&y>=0&&x<=r.width&&y<=r.height)?{x,y}:null; }
+function canvasPoint(e){ const r=cv.getBoundingClientRect(); const x=e.clientX-r.left-PX*tile,y=e.clientY-r.top-PY*tile; return (x>=0&&y>=0&&x<=W*tile&&y<=H*tile)?{x,y}:null; }
 addEventListener('pointermove',e=>{ pointer=canvasPoint(e); });
 addEventListener('pointerup',e=>{
   const p=canvasPoint(e); if(!p||selected<0||!view||view.over) return;
@@ -271,10 +274,15 @@ $('btnHost').onclick=hostRoom; $('btnJoin').onclick=joinRoom;
 $('joinCode').addEventListener('keydown',e=>{ if(e.key==='Enter') joinRoom(); });
 $('btnBot').onclick=()=>{ teardown(); mode='bot'; startGame(); };
 $('relayKey').value=relayKey(); $('relaySave').onclick=()=>{ try{ localStorage.setItem('rd-relay',$('relayKey').value.trim()); }catch(e){} toast($('relayKey').value.trim()?'Relay key saved':'Relay key cleared'); };
-$('mHost').onclick=manualHost; $('mConnect').onclick=manualConnect; $('mJoin').onclick=manualJoin;
-document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{ const t=$(b.dataset.copy); t.select(); try{await navigator.clipboard.writeText(t.value);toast('Copied');}catch(e){document.execCommand('copy');toast('Copied');} });
+function inviteLink(code){ return location.origin+location.pathname+'?join='+code; }
+$('btnCopyInvite').onclick=async()=>{ const t=$('inviteLink'); t.select(); try{ await navigator.clipboard.writeText(t.value); toast('Invite link copied'); }catch(e){ document.execCommand('copy'); toast('Invite link copied'); } };
+$('btnShareInvite').onclick=async()=>{ try{ await navigator.share({title:'Royale Duel',text:'Join my Royale Duel match!',url:$('inviteLink').value}); }catch(e){} };
+if(!navigator.share) $('btnShareInvite').classList.add('hidden');
+// Opening an invite link joins automatically
+{ const jc=(new URLSearchParams(location.search).get('join')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(jc.length===5){ $('joinCode').value=jc; history.replaceState(null,'',location.pathname); status('Joining your friend\'s room…'); setTimeout(joinRoom,400); } }
 $('btnRematch').onclick=()=>{ if(mode==='bot'||mode==='host') startGame(); else if(mode==='guest'&&transport){ transport.send({t:'rematch'}); $('btnRematch').disabled=true; $('ovMsg').textContent='Starting rematch…'; } };
-$('btnMenu').onclick=()=>{ teardown(); $('roomCode').textContent=''; status(''); shownOver=false; showMenu(); };
+$('btnMenu').onclick=()=>{ teardown(); $('roomCode').textContent=''; $('inviteBox').classList.add('hidden'); status(''); shownOver=false; showMenu(); };
 
 /* ---------------- main loop ---------------- */
 // The host simulation runs on a Web Worker timer, not on requestAnimationFrame: browsers pause

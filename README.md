@@ -1,6 +1,6 @@
 # Royale Duel
 
-A real-time, two-player lane battler that runs entirely in the browser. You and a friend connect **directly to each other (peer-to-peer over WebRTC)** with a 5-letter room code — no game server needed.
+A real-time, two-player lane battler that runs entirely in the browser. You send a friend an invite link and your browsers connect **directly to each other (peer-to-peer over WebRTC)**, with an automatic relay fallback, so no game server is needed.
 
 It's an unofficial fan project, made for learning, that recreates Clash Royale's gameplay: all **124 cards** at **max level (16)**, plus Evolutions, Hero abilities, Champions, and the four tower troops.
 
@@ -67,16 +67,12 @@ git push -u origin main
 
 ## Playing with a friend
 
-**With a room code (easiest)**
-1. One player clicks **Create room**. A 5-letter code appears.
-2. Send the code to your friend; they type it in and click **Join**.
-3. The match starts as soon as they connect. Each player builds their own deck first.
+**With an invite link (easiest)**
+1. One player clicks **Create invite link**, then **Copy link** (or **Share…** on phones).
+2. Send the link to your friend. Opening it joins the match automatically.
+3. Each player builds their own deck first with **Edit deck**.
 
-**Without a server (copy & paste)**
-If the room code doesn't connect (some school or work networks block it), open **"Room code not working? Connect manually"** on the menu:
-1. Host clicks **I'm hosting: make invite** and sends the invite text to their friend (any chat app works).
-2. Friend pastes it, clicks **Make reply**, and sends the reply text back.
-3. Host pastes the reply and clicks **Connect**.
+If the direct connection between your two browsers is blocked, the game automatically falls back to a public relay. If that also fails, see the troubleshooting table below.
 
 Both players must be on the **same version** of the game.
 
@@ -84,8 +80,8 @@ Both players must be on the **same version** of the game.
 
 | What you see | What it means | Fix |
 |---|---|---|
-| "No room with that code" | Typo, or the host left / refreshed | Check the code; host clicks **Create room** again |
-| Stuck on "Reaching the room server…" | The PeerJS matchmaking server can't be reached | Try again in a minute, or use **Connect manually** |
+| "No room with that code" | The host left or refreshed, or the link is old | Host clicks **Create invite link** again and sends the new link |
+| Stuck on "Reaching the room server…" | The PeerJS matchmaking server can't be reached | Try again in a minute |
 | "Your friend was found, but the direct connection is being blocked…" | Both browsers met, but a router/firewall blocks the direct link | Add a free relay key (below), or try a phone hotspot |
 
 **Relay key (TURN).** Some networks block direct browser-to-browser connections. A relay server fixes this by passing the traffic along. Create a free account at [Open Relay by Metered](https://www.metered.ca/tools/openrelay/) (20 GB/month free), copy your API key, then in the game open **Connection help → relay key**, paste it and click **Save**, on **both** devices. To bake the key into your hosted copy instead, set `DEFAULT_RELAY_KEY` at the top of `src/app.js` and push.
@@ -146,7 +142,7 @@ royale_duel/
 
 **Host-authoritative networking.** The player who creates the room runs the real simulation (`sim.js`) at 30 ticks per second. 20 times a second it sends the guest a compact snapshot of the battlefield. The guest only sends its actions (play card X at position Y, use ability on unit Z). The host validates every action (elixir, placement, cooldowns), so a guest can't cheat by editing their page. The guest's screen smooths movement between snapshots, and each player sees their own towers at the bottom.
 
-**Connection.** [PeerJS](https://peerjs.com) (loaded from a CDN) uses its free public server only to introduce the two browsers; after that, game data flows directly between players over a WebRTC data channel. The manual mode skips that server entirely by having you copy the connection offer/answer yourself.
+**Connection.** [PeerJS](https://peerjs.com) (loaded from a CDN) uses its free public server only to introduce the two browsers; after that, game data flows directly between players over a WebRTC data channel. If the direct link is blocked, both browsers fall back to exchanging game messages through a free public MQTT broker over a secure WebSocket (10 updates/second).
 
 **Engine (`sim.js`).** Pure logic with no DOM access, so it also runs in Node for tests. It covers targeting (ground/air/buildings, sight range, retargeting), bridge pathing and river-jumping, collisions by mass, projectiles, splash, chain lightning, damage ramp-up, charge/dash/jump, knockback, stun/freeze/slow/rage, shields, death damage and spawns, spawner buildings, lingering spells, rolling spells, crown-tower damage reductions, Evolutions, Hero and Champion abilities, and tower troops.
 

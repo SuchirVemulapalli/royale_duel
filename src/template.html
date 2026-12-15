@@ -23,6 +23,7 @@ textarea{width:100%;height:70px;font-size:12px;resize:none;user-select:text;-web
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .row>input{flex:1 1 120px;text-transform:uppercase;letter-spacing:3px;font-weight:700}
 #roomCode{font-size:34px;font-weight:800;letter-spacing:6px;color:var(--gold)}
+#roomCode.smallcode{font-size:15px;letter-spacing:2px;color:var(--muted)}
 #status{min-height:1.4em;color:var(--muted);font-size:14px;margin-top:8px}
 #deckSum{display:flex;gap:4px;flex-wrap:wrap;font-size:28px;margin-bottom:6px}
 #deckSum img.pic{width:44px;height:44px;border-radius:8px;display:block}
@@ -89,6 +90,24 @@ canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
 #overlay h2{font-size:40px;margin:4px 0}
 #ovMsg{color:var(--muted);margin-bottom:14px}
 #toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;font-size:14px;pointer-events:none;z-index:9}
+
+/* --- restyle: wooden tray, chunky cards --- */
+#game{background:#3d7d30}
+#bar{max-width:600px;margin:0 auto 6px;padding:10px 10px 12px;background:linear-gradient(#9a6334,#7a4a22);border:4px solid #4a2c12;border-radius:16px;box-shadow:inset 0 3px 0 #b97a42,inset 0 -4px 0 #5e3818,0 6px 16px #0007;grid-template-columns:58px repeat(4,minmax(0,1fr));gap:8px}
+.cardBtn{background:linear-gradient(#5b7fd6,#3456a8);border:3px solid #23140a;border-radius:12px;padding:4px 3px 6px;box-shadow:inset 0 2px 0 #8fb0f5,0 4px 0 #23140a;min-height:0}
+.cardBtn .pic{max-width:76px;border-radius:8px;border:2px solid #23140a;background:#2b3d6b}
+.cardBtn .nm{font-weight:800;font-size:11px;text-shadow:0 1px 2px #000}
+.cardBtn .cost{top:auto;bottom:-8px;left:auto;right:-8px;width:28px;height:30px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#f0abfc,#c026d3 55%,#86198f);border:2px solid #23140a;font-size:15px;text-shadow:0 1px 2px #000}
+.cardBtn.sel{transform:translateY(-10px);box-shadow:0 0 0 3px #fde047,0 8px 0 #23140a}
+.cardBtn.evo{background:linear-gradient(#b05be0,#6b21a8)}
+#next{color:#f5e6cf;font-weight:800;text-shadow:0 1px 2px #000}
+#next .ic{background:#5e3818;border:2px solid #23140a;padding:3px}
+#elix{height:24px;background:#3a2410;border:3px solid #23140a;border-radius:12px}
+#elixFill{background:repeating-linear-gradient(90deg,#d946ef 0 calc(10% - 2px),#a21caf calc(10% - 2px) 10%);box-shadow:inset 0 3px 0 rgba(255,255,255,.35)}
+#elixNum{left:-2px;top:-6px;width:30px;height:32px;line-height:32px;text-align:center;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#f0abfc,#c026d3 55%,#86198f);border:2px solid #23140a;font-size:16px}
+#elix{margin-left:14px}
+.abBtn{border:3px solid #23140a;box-shadow:0 3px 0 #23140a}
+canvas{border-radius:0;box-shadow:none}
 </style>
 </head>
 <body>
@@ -103,8 +122,14 @@ canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
     </div>
     <div class="card">
       <h2>Play a friend</h2>
-      <div class="row"><button id="btnHost">Create room</button><span id="roomCode"></span></div>
-      <div class="row" style="margin-top:12px"><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off"><button id="btnJoin" class="alt">Join</button></div>
+      <div class="row"><button id="btnHost">Create invite link</button><span id="roomCode" class="smallcode"></span></div>
+      <div id="inviteBox" class="hidden" style="margin-top:12px">
+        <div class="row"><input id="inviteLink" readonly style="text-transform:none;letter-spacing:0;font-weight:400;font-size:14px"></div>
+        <div class="row" style="margin-top:8px"><button id="btnCopyInvite">Copy link</button><button id="btnShareInvite" class="alt">Share…</button></div>
+      </div>
+      <details style="margin-top:12px"><summary>Got a code instead?</summary>
+        <div class="row" style="margin-top:8px"><input id="joinCode" maxlength="5" placeholder="CODE" autocomplete="off"><button id="btnJoin" class="alt">Join</button></div>
+      </details>
       <div id="status"></div>
     </div>
     <div class="card"><h2>Practice</h2><button id="btnBot" class="alt">Play vs bot</button></div>
@@ -114,27 +139,6 @@ canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
         <div style="margin-top:12px;font-size:14px">
           <p style="font-size:14px">If you see "the direct connection is being blocked", some networks (school/work Wi-Fi, some routers) need a relay. Get a free key from <a href="https://www.metered.ca/tools/openrelay/" target="_blank" rel="noopener" style="color:var(--gold)">Open Relay by Metered</a> and paste it here on <b>both</b> devices.</p>
           <div class="row"><input id="relayKey" placeholder="API key, or the full credentials URL from Metered" autocomplete="off" style="text-transform:none;letter-spacing:0;font-weight:400"><button id="relaySave" class="alt">Save</button></div>
-        </div>
-      </details>
-    </div>
-    <div class="card">
-      <details>
-        <summary>Room code not working? Connect manually (copy &amp; paste)</summary>
-        <div style="margin-top:12px">
-          <p style="font-size:14px">Use this if the room server is blocked. Send the texts to each other in any chat app.</p>
-          <div class="row"><button id="mHost" class="alt">I'm hosting: make invite</button></div>
-          <div id="mHostBox" class="hidden" style="margin-top:10px">
-            <textarea id="mOffer" readonly></textarea>
-            <div class="row" style="margin:6px 0 10px"><button class="alt" data-copy="mOffer">Copy invite</button></div>
-            <textarea id="mAnswerIn" placeholder="Paste your friend's reply here"></textarea>
-            <div class="row" style="margin-top:6px"><button id="mConnect">Connect</button></div>
-          </div>
-          <div style="margin-top:14px">
-            <textarea id="mOfferIn" placeholder="Joining? Paste the host's invite here"></textarea>
-            <div class="row" style="margin-top:6px"><button id="mJoin" class="alt">Make reply</button></div>
-            <div id="mJoinBox" class="hidden" style="margin-top:10px"><textarea id="mAnswer" readonly></textarea>
-              <div class="row" style="margin-top:6px"><button class="alt" data-copy="mAnswer">Copy reply</button></div></div>
-          </div>
         </div>
       </details>
     </div>
