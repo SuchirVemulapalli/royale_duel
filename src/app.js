@@ -189,9 +189,11 @@ function checkOver(){ if(!view) return;
 /* ---------------- rendering ---------------- */
 const cv=$('cv'), ctx=cv.getContext('2d'); let tile=20;
 const PX=1.3, PY=1.25;
-function resize(){ const wrap=$('arenaWrap'),aw=wrap.clientWidth,ah=wrap.clientHeight; tile=Math.max(8,Math.min(aw/(W+2*PX),ah/(H+2*PY)));
+function resize(){ const wrap=$('arenaWrap'),aw=wrap.clientWidth,ah=wrap.clientHeight; if(!aw||!ah) return; tile=Math.max(1,Math.min(aw/(W+2*PX),ah/(H+2*PY)));
   const dpr=window.devicePixelRatio||1; const CW=(W+2*PX)*tile, CH=(H+2*PY)*tile; cv.style.width=CW+'px'; cv.style.height=CH+'px'; cv.width=Math.round(CW*dpr); cv.height=Math.round(CH*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); }
-addEventListener('resize',resize);
+// The hand and ability buttons can change height after the first frame.
+if(window.ResizeObserver) new ResizeObserver(resize).observe($('arenaWrap'));
+else addEventListener('resize',resize);
 const sx=x=>(mySide===1?W-x:x)*tile, sy=y=>(mySide===1?H-y:y)*tile;
 const wx=px=>mySide===1?W-px/tile:px/tile, wy=py=>mySide===1?H-py/tile:py/tile;
 const col=s=>s===mySide?'#3b82f6':'#ef4444', dark=s=>s===mySide?'#1e3a8a':'#7f1d1d';
@@ -220,7 +222,7 @@ function render(){
   // HUD: timer plaque (top right) and crown badges (right edge)
   const rem=Math.max(0,(view.ot?view.limit+view.otLen:view.limit)-view.time), m=Math.floor(rem/60), s=Math.floor(rem%60).toString().padStart(2,'0');
   const mult=view.ot?(view.time-view.limit<60?2:3):rem<=60?2:1;
-  const bw=Math.max(78,tile*3.6), bh=Math.max(40,tile*1.75), bx=CWp-bw-6, by=6;
+  const bw=Math.max(54,Math.min(78,tile*4)), bh=Math.max(30,Math.min(40,tile*2.4)), bx=CWp-bw-6, by=6;
   plaque(bx,by,bw,bh,'#1f3a1c','#0f220d'); ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillStyle='#e7f5d8'; ctx.font=`800 ${Math.max(9,bh*.26)|0}px system-ui`; ctx.fillText(view.ot?'OVERTIME':'TIME LEFT',bx+bw/2,by+bh*.3);
   ctx.fillStyle='#fff'; ctx.font=`900 ${Math.max(14,bh*.42)|0}px system-ui`; ctx.fillText(`${m}:${s}`,bx+bw/2,by+bh*.68);

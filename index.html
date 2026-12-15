@@ -108,6 +108,51 @@ canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
 #elix{margin-left:14px}
 .abBtn{border:3px solid #23140a;box-shadow:0 3px 0 #23140a}
 canvas{border-radius:0;box-shadow:none}
+/* Keep variable-length labels and badges inside their own controls. */
+#dbTower,#dbTabs{padding:2px;scroll-snap-type:x proximity}
+#dbTower button,#dbTabs button{flex:none;scroll-snap-align:start}
+#dbGrid{grid-auto-rows:max-content;padding-bottom:14px;min-height:0}
+.dbc{height:auto;min-height:128px}
+.dbc .pic{flex:none}
+#dbFoot{position:static;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#arenaWrap{min-height:0;min-width:0}
+#bar,#abBar{flex:none}
+#game,#builder{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#bar{margin-bottom:max(6px,env(safe-area-inset-bottom))}
+.cardBtn .cost{top:-8px;left:-6px;bottom:auto;right:auto;width:24px;height:26px;font-size:13px}
+.cardBtn .nm{white-space:normal;line-height:1.1;height:2.2em;display:grid;place-items:center;overflow-wrap:anywhere}
+@media(max-width:600px){
+ #menu{padding:16px 12px}
+ #menu h1{font-size:36px}
+ #menu .card{padding:12px;margin-bottom:10px}
+ #deckSum{display:grid;grid-template-columns:repeat(4,1fr) auto;align-items:center}
+ #deckSum .tt{grid-column:5;grid-row:1/3}
+ #deckSum img.pic{width:100%;height:auto;max-width:54px;margin:auto}
+ #btnBot,#btnDeck,#btnHost{width:100%}
+ #dbSlots{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:8px}
+ .slot{min-height:56px;padding:2px}
+ .slot .pic{max-width:36px}
+ .mode{flex:1;padding:0;min-height:26px;font-size:10px}
+ #dbGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}
+ #dbFoot{gap:6px}
+ #dbFoot button{padding:8px 12px}
+ #bar{grid-template-columns:12% repeat(4,minmax(0,1fr));gap:6px;padding:10px 7px 8px}
+ .cardBtn{padding:2px}
+ .cardBtn .nm{font-size:clamp(9px,2.8vw,11px)}
+ #next .ic{min-height:0;padding:1px}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #game{display:grid;justify-content:center;gap:10px;grid-template-columns:min(60vh,45vw) min(46vw,350px);grid-template-rows:1fr auto 1fr;padding:0 max(12px,env(safe-area-inset-right)) 0 env(safe-area-inset-left)}
+ #arenaWrap{grid-row:1/4;height:100%;justify-content:center}
+ #abBar{align-self:end;padding-bottom:10px}
+ #bar{grid-row:2;grid-column:2;grid-template-columns:14% repeat(4,minmax(0,1fr));gap:5px;padding:10px 6px;margin:0}
+ .cardBtn .nm{font-size:9px}
+ #builder{display:grid;grid-template-columns:42% 58%;grid-template-rows:1fr auto}
+ #builder header{overflow:auto;grid-row:1/3}
+ #dbSlots{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:8px}
+ #dbGrid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+ #dbFoot{grid-column:2}
+}
 </style>
 </head>
 <body>
@@ -1866,9 +1911,11 @@ function checkOver(){ if(!view) return;
 /* ---------------- rendering ---------------- */
 const cv=$('cv'), ctx=cv.getContext('2d'); let tile=20;
 const PX=1.3, PY=1.25;
-function resize(){ const wrap=$('arenaWrap'),aw=wrap.clientWidth,ah=wrap.clientHeight; tile=Math.max(8,Math.min(aw/(W+2*PX),ah/(H+2*PY)));
+function resize(){ const wrap=$('arenaWrap'),aw=wrap.clientWidth,ah=wrap.clientHeight; if(!aw||!ah) return; tile=Math.max(1,Math.min(aw/(W+2*PX),ah/(H+2*PY)));
   const dpr=window.devicePixelRatio||1; const CW=(W+2*PX)*tile, CH=(H+2*PY)*tile; cv.style.width=CW+'px'; cv.style.height=CH+'px'; cv.width=Math.round(CW*dpr); cv.height=Math.round(CH*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); }
-addEventListener('resize',resize);
+// The hand and ability buttons can change height after the first frame.
+if(window.ResizeObserver) new ResizeObserver(resize).observe($('arenaWrap'));
+else addEventListener('resize',resize);
 const sx=x=>(mySide===1?W-x:x)*tile, sy=y=>(mySide===1?H-y:y)*tile;
 const wx=px=>mySide===1?W-px/tile:px/tile, wy=py=>mySide===1?H-py/tile:py/tile;
 const col=s=>s===mySide?'#3b82f6':'#ef4444', dark=s=>s===mySide?'#1e3a8a':'#7f1d1d';
@@ -1897,7 +1944,7 @@ function render(){
   // HUD: timer plaque (top right) and crown badges (right edge)
   const rem=Math.max(0,(view.ot?view.limit+view.otLen:view.limit)-view.time), m=Math.floor(rem/60), s=Math.floor(rem%60).toString().padStart(2,'0');
   const mult=view.ot?(view.time-view.limit<60?2:3):rem<=60?2:1;
-  const bw=Math.max(78,tile*3.6), bh=Math.max(40,tile*1.75), bx=CWp-bw-6, by=6;
+  const bw=Math.max(54,Math.min(78,tile*4)), bh=Math.max(30,Math.min(40,tile*2.4)), bx=CWp-bw-6, by=6;
   plaque(bx,by,bw,bh,'#1f3a1c','#0f220d'); ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillStyle='#e7f5d8'; ctx.font=`800 ${Math.max(9,bh*.26)|0}px system-ui`; ctx.fillText(view.ot?'OVERTIME':'TIME LEFT',bx+bw/2,by+bh*.3);
   ctx.fillStyle='#fff'; ctx.font=`900 ${Math.max(14,bh*.42)|0}px system-ui`; ctx.fillText(`${m}:${s}`,bx+bw/2,by+bh*.68);
