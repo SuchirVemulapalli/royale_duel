@@ -391,7 +391,7 @@ function frame(c,o){
       case 'ball': ctx.save(); ctx.shadowColor='#fb923c'; ctx.shadowBlur=8; circ(0,0,k*2.6,'#fb923c'); ctx.restore(); if(Math.random()<.5) burst(x,y,1,'#fdba74',.4,1.6,.25); break;
       case 'zap': ctx.save(); ctx.shadowColor='#67e8f9'; ctx.shadowBlur=10; circ(0,0,k*2.2,'#cffafe'); ctx.restore(); break;
       case 'bolt': ctx.rotate(ang); ctx.scale(k,k); line(-5,0,3,0,side===mySide?'#bfdbfe':'#fecaca',1.6); poly([5,0,2,-1.6,2,1.6],'#e5e7eb'); break;
-      default: if(Sim.C[kind]){ ctx.font=`${tile*1.1}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(Sim.C[kind].ic,0,0); }
+      default: if(Sim.C[kind]?.t==='spell') spell(ctx,kind,0,0,tile*1.5); else if(Sim.C[kind]){ ctx.font=`${tile*1.1}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(Sim.C[kind].ic,0,0); }
         else { ctx.rotate(ang); ctx.scale(k,k); line(-5,0,3,0,'#a16207',1.2); poly([5,0,2,-1.6,2,1.6],'#e5e7eb'); line(-5,0,-6.5,-1.5,'#f5f5f4',1); line(-5,0,-6.5,1.5,'#f5f5f4',1); }
     }
     ctx.restore(); }
@@ -494,5 +494,109 @@ function sample(c,sk,side,x,y,size,T){ ctx=c; const s=style(sk); const tm=TEAM[s
   else ({h:humanoid,gob:humanoid,skel:humanoid,beast,drake,imp,bat,bird,golem,spirit,robot,ghost,bush,egg,barrelfly:barrelFly,balloon,logram,machine,cart,snowman,banner}[s.body]||humanoid)(s,tm,an,T);
   ctx.restore(); }
 
-globalThis.Art={frame,sample,style,S};
+// Spell portraits and placement previews must work without a color emoji font.
+function spell(c,key,x,y,size){
+  const previous=ctx; ctx=c;
+  ctx.save(); ctx.translate(x,y); ctx.scale(size/80,size/80);
+  const ice='#91e7ff', gold='#ffc44d', wood='#b56529', purple='#b77aff';
+  const disk=(x,y,r,color)=>circ(x,y,r,color,OL,2);
+  const box=(x,y,w,h,r,color)=>rr(x,y,w,h,r,color,OL,2);
+  const shape=(points,color)=>poly(points,color,OL,2);
+  const glint=(x,y,r)=>poly([x,y-r,x+r*.25,y-1,x+r,y,x+1,y+1,x,y+r,x-1,y+1,x-r,y,x-1,y-1],'white');
+  switch(key){
+    case 'giant-snowball':
+      disk(-3,3,27,'#80baff'); circ(-5,-1,23,'#d5f5ff'); circ(-10,-7,15,'white');
+      for(const [a,b,r] of [[-29,-22,3],[24,18,3],[29,8,2],[13,-27,2],[10,13,3],[4,18,2]])
+        circ(a,b,r,'#b6deff');
+      glint(23,-17,10); break;
+    case 'barbarian-barrel': case 'goblin-barrel': {
+      const gob=key==='goblin-barrel';
+      ctx.rotate(.36);
+      box(-22,-27,44,55,10,wood);
+      for(const a of [-12,0,12]) line(a,-24,a,24,'#703918',2);
+      line(-17,-20,-17,20,'#ffb457',4);
+      for(const b of [-21,12]){
+        box(-24,b,48,9,3,gob?'#83d536':'#adbbce');
+        for(const a of [-16,16]) circ(a,b+4,2,OL);
+      }
+      if(gob){disk(0,0,10,'#99e446'); line(-5,-3,-3,1,OL,3); line(5,-3,3,1,OL,3);}
+      else shape([0,-3,-7,-6,-17,4,-5,6,0,3,5,6,17,4,7,-6],gold);
+      break;
+    }
+    case 'the-log':
+      ctx.rotate(-.48); box(-30,-14,56,30,8,wood);
+      line(-25,-5,15,-5,'#ffb457',3);
+      for(const a of [-20,-4,10]) shape([a-5,-13,a,-24,a+5,-13],'#cedae2');
+      disk(22,1,15,'#ffd593'); circ(22,1,8,null,wood,3); break;
+    case 'fireball':
+      shape([-29,7,-19,-16,-17,-6,15,-31,11,-17,33,-28,19,8,-2,26],'#ff6622');
+      disk(-9,9,21,'#ff8622'); circ(-12,11,15,'#ffe051'); circ(-16,14,8,'#fff8cb'); break;
+    case 'zap': case 'lightning':
+      if(key==='lightning') for(const a of [-15,0,15]) disk(a,a?-12:-20,15,'#95caff');
+      shape([4,-28,21,-28,7,-6,23,-6,-12,32,-5,6,-21,6],gold);
+      glint(-20,-12,7); glint(19,15,6); break;
+    case 'arrows':
+      ctx.rotate(.7);
+      for(const a of [-16,0,16]){
+        const b=a?0:-7;
+        line(a,b-14,a,b+26,OL,7); line(a,b-14,a,b+26,gold,3);
+        shape([a-8,b-10,a,b-25,a+8,b-10],'#f5fbff');
+        shape([a-6,b+17,a,b+11,a+6,b+17,a+6,b+29,a,b+24,a-6,b+29],'#ff5757');
+      } break;
+    case 'rocket':
+      ctx.rotate(.7); shape([-20,20,0,-10,20,20],'#ee4455');
+      box(-11,-22,22,42,6,'#e4f3ff'); shape([-12,-15,0,-34,12,-15],'#ff5050');
+      disk(0,0,6,ice); shape([-8,20,0,36,8,20],gold); break;
+    case 'royal-delivery':
+      box(-25,-25,50,52,5,wood);
+      for(const d of [-1,1]) line(-20,20*d,20,-20*d,'#f4ac4d',7);
+      shape([-16,-8,-7,-1,0,-13,7,-1,16,-8,12,11,-12,11],gold); break;
+    case 'mirror':
+      ctx.rotate(.26); box(-21,-30,42,60,18,gold); box(-16,-25,32,50,14,ice);
+      line(-10,4,7,-15,'white',5); line(-6,13,10,-5,'white',2); glint(19,-21,10); break;
+    case 'clone':
+      for(const a of [-12,12]){
+        box(a-15,-1,30,25,10,a<0?purple:ice); disk(a,-11,14,a<0?purple:ice);
+        for(const d of [-5,5]) circ(a+d,-10,2,OL);
+      } break;
+    case 'freeze':
+      disk(0,0,29,'#328bdb');
+      for(let i=0;i<6;i++){
+        ctx.rotate(Math.PI/3); line(0,0,0,-24,'white',4);
+        for(const d of [-8,8]) line(0,-12,d,-19,ice,4);
+      } break;
+    case 'poison': case 'rage': {
+      const rage=key==='rage';
+      box(-10,-30,20,22,3,wood); disk(0,6,24,rage?'#db4dff':'#ec7333');
+      box(-14,-22,28,8,3,gold);
+      if(rage) shape([0,-10,12,-10,3,3,13,3,-8,23,-4,10,-13,10],'white');
+      else {disk(0,5,14,'#fffde3'); rr(-7,12,14,10,2,'#fffde3'); for(const a of [-6,6]) circ(a,5,4,OL);}
+      break;
+    }
+    case 'graveyard':
+      ctx.rotate(-.2); box(-21,-27,42,55,15,'#aaa3c7');
+      line(0,-16,0,12,OL,6); line(-10,-6,10,-6,OL,6); box(-27,20,54,9,3,'#726a91'); break;
+    case 'tornado':
+      ctx.rotate(-.18);
+      for(let i=0;i<5;i++) box(-29+i*6,-26+i*11,58-i*11,13,6,i%2?ice:'#e4f3ff');
+      break;
+    case 'vines':
+      for(const d of [-1,1]){
+        line(0,26,d*15,-19,'#5ece40',6);
+        shape([d*14,-10,d*5,-22,d*23,-31,d*24,-15],'#a7ed45');
+        shape([d*5,14,d*15,-1,d*30,-3,d*23,12],'#5ece40');
+      } break;
+    case 'earthquake':
+      disk(0,0,29,wood); shape([-4,-30,9,-30,-2,-6,13,-5,-6,29,0,5,-15,6],gold); break;
+    case 'goblin-curse':
+      shape([-32,0,0,-24,32,0,0,24],'white'); disk(0,0,16,'#85df30');
+      rr(-4,-12,8,24,4,OL); glint(8,-6,6); break;
+    case 'void':
+      disk(0,0,28,purple); disk(0,0,20,'#140f26'); glint(-19,-16,10); glint(20,13,7); break;
+    default: disk(0,0,22,purple); glint(0,0,15);
+  }
+  ctx.restore(); ctx=previous;
+}
+
+globalThis.Art={spell,frame,sample,style,S};
 })();

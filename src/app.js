@@ -33,7 +33,7 @@ const $=id=>document.getElementById(id);
 const picCache=new Map();
 function cardPic(k){ if(picCache.has(k)) return picCache.get(k); const c=C[k]; const cv2=document.createElement('canvas'); cv2.width=cv2.height=96; const x=cv2.getContext('2d');
   const grd=x.createLinearGradient(0,0,0,96); grd.addColorStop(0,'#4b5d8f'); grd.addColorStop(1,'#26304a'); x.fillStyle=grd; x.fillRect(0,0,96,96);
-  if(c.t==='spell'){ x.font='54px serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(c.ic,48,52); }
+  if(c.t==='spell') Art.spell(x,k,48,48,88);
   else { const ref=(c.u||[[k]])[0][0]; const sk=typeof ref==='string'?ref:k; let sz=3.2; const st=Art.style(sk); if(st.big) sz=2.5; if(['beast','drake','logram','machine','cart','balloon'].includes(st.body)) sz=2.6; if(c.t==='building') sz=3;
     Art.sample(x,sk,0,48,st.body==='balloon'||st.body==='drake'||st.body==='imp'?58:66,sz,1300); }
   const url=cv2.toDataURL(); picCache.set(k,url); return url; }
@@ -216,7 +216,8 @@ function render(){
   if(key&&pointer){ const x=wx(pointer.x),y=wy(pointer.y), c=C[realKey]; if(c){ const ok=Sim.canPlace(pg,mySide,key,x,y);
     ctx.globalAlpha=.55; if(c.t==='spell'&&c.sp&&c.sp.r){ ctx.fillStyle=ok?'rgba(255,255,255,.18)':'rgba(255,0,0,.2)'; ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(pointer.x,pointer.y,c.sp.r*tile,0,7); ctx.fill(); ctx.stroke(); }
     else if(ok&&c.u){ const ref=c.u[0][0]; const sk=typeof ref==='string'?ref:realKey; Art.sample(ctx,sk,0,pointer.x,pointer.y,tile/7,now); }
-    if(!ok||c.t==='spell'){ ctx.font=`${Math.round(tile*1.2)}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=ok?'#fff':'#f00'; ctx.fillText(ok?c.ic:'✖',pointer.x,pointer.y); }
+    if(ok&&c.t==='spell') Art.spell(ctx,realKey,pointer.x,pointer.y,tile*1.7);
+    else if(!ok){ ctx.font=`${Math.round(tile*1.2)}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='#f00'; ctx.fillText('✖',pointer.x,pointer.y); }
     ctx.globalAlpha=1; } }
   ctx.restore();
   // HUD: timer plaque (top right) and crown badges (right edge)
