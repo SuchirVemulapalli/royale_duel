@@ -8,7 +8,7 @@ const DEFAULT_RELAY_KEY='';
 function relayKey(){ try{ return localStorage.getItem('rd-relay')||DEFAULT_RELAY_KEY; }catch(e){ return DEFAULT_RELAY_KEY; } }
 async function getIce(){
   const key=relayKey(); if(!key) return ICE;
-  try{ const r=await fetch('https://openrelayproject.metered.ca/api/v1/turn/credentials?apiKey='+encodeURIComponent(key)); const extra=await r.json();
+  try{ const url=/^https:\/\//.test(key)?key:'https://openrelayproject.metered.ca/api/v1/turn/credentials?apiKey='+encodeURIComponent(key); const r=await fetch(url); const extra=await r.json();
     if(Array.isArray(extra)&&extra.length) return {iceServers:[...ICE.iceServers,...extra]}; }catch(e){}
   return ICE;
 }
