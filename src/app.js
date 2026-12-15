@@ -94,21 +94,31 @@ function makeCode(){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return Array.from(
 function hostRoom(){
   if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
   teardown(); const code=makeCode(); status('Opening room…');
-  peer=new Peer(PREFIX+code,{config:ICE,debug:0});
+  peer=new Peer(PREFIX+code,{config:ICE,debug:1});
   peer.on('open',()=>{ $('roomCode').textContent=code; status('Send this code to your friend. Waiting for them to join…'); });
-  peer.on('connection',conn=>{ if(transport){conn.close();return;}
+  peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
+  peer.on('connection',conn=>{ if(transport){conn.close();return;} status('Friend found, opening direct connection…');
     conn.on('open',()=>bindTransport({send:o=>conn.open&&conn.send(o)},true)); conn.on('data',onMsg); conn.on('close',onClose); });
   peer.on('error',e=>{ if(e.type==='unavailable-id') hostRoom(); else status('Room error: '+(e.type||e.message)); });
 }
+let joinTimer=0;
 function joinRoom(){
   const code=$('joinCode').value.trim().toUpperCase();
   if(code.length!==5){status('Enter the 5-letter code.');return;}
   if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
-  teardown(); status('Connecting…');
-  peer=new Peer({config:ICE,debug:0});
-  peer.on('open',()=>{ const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
-    conn.on('open',()=>bindTransport({send:o=>conn.open&&conn.send(o)},false)); conn.on('data',onMsg); conn.on('close',onClose); });
-  peer.on('error',e=>status(e.type==='peer-unavailable'?'No room with that code.':'Connection error: '+(e.type||e.message)));
+  teardown(); status('Reaching the room server…');
+  // Pick our own ID (like the host does) instead of asking the server for one.
+  peer=new Peer(PREFIX+'g-'+makeCode()+makeCode(),{config:ICE,debug:1});
+  clearTimeout(joinTimer);
+  joinTimer=setTimeout(()=>{ if(!transport) status('Still connecting… Check the code, make sure your friend is still on the "Waiting" screen, or use "Connect manually" below.'); },15000);
+  peer.on('open',()=>{ status('Found the server, connecting to the room…');
+    const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
+    conn.on('open',()=>{ clearTimeout(joinTimer); bindTransport({send:o=>conn.open&&conn.send(o)},false); });
+    conn.on('data',onMsg); conn.on('close',onClose);
+    conn.on('error',e=>status('Connection error: '+(e.type||e.message||e)));
+  });
+  peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
+  peer.on('error',e=>{ clearTimeout(joinTimer); status(e.type==='peer-unavailable'?'No room with that code. Check the code, or ask your friend to create a new room.':'Connection error: '+(e.type||e.message)); });
 }
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
