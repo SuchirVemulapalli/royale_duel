@@ -167,6 +167,7 @@ canvas{display:block;border-radius:8px;box-shadow:0 6px 30px #0008}
 <div id="toast" class="hidden"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script id="data">// Card data at LEVEL 11 (from royaletools.com, Dec 2026). Scaled to level 16 (x1.1^5) at load.
 // Unit keys: hp sh(shield) d(dmg) hs(hit speed) fh(first hit) dt(deploy) sp(exact speed, 60 = 1 tile/s)
 // rg(range) mr(min range) si(sight) r(collision radius) m(mass) tg('g' ground,'ag' air+ground,'b' buildings)
@@ -1645,7 +1646,23 @@ async function getIce(){
     if(Array.isArray(extra)&&extra.length) return {iceServers:[...ICE.iceServers,...extra]}; }catch(e){}
   return ICE;
 }
-const BLOCKED_MSG='Your friend was found, but the direct connection is being blocked by one of your networks. Fix: add a free relay key under "Connection help" (both players), or try a phone hotspot.';
+/* ---- Relay fallback: MQTT over secure WebSocket via a free public broker ----
+   Used automatically when the direct WebRTC link is blocked. Works through almost any firewall. */
+const RELAYS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+let relay=null, relayVia=false;
+function relayStart(code,role,onMsgRaw,onReady,attempt=0){
+  if(!window.mqtt){ onReady&&onReady(false); return null; }
+  const url=RELAYS[attempt%RELAYS.length], base='royaleduel/v2/'+code+'/';
+  const cl=mqtt.connect(url,{clientId:'rd'+Math.random().toString(36).slice(2,10),clean:true,connectTimeout:7000,reconnectPeriod:2500,keepalive:20});
+  const r={cl,base,sid:Math.random().toString(36).slice(2,10),peer:null,ok:false,
+    send(o){ if(r.peer) cl.publish(base+r.peer,JSON.stringify(o),{qos:0}); },
+    end(){ try{cl.end(true);}catch(e){} }};
+  let failT=setTimeout(()=>{ if(!r.ok){ r.end(); if(attempt+1<RELAYS.length){ const n=relayStart(code,role,onMsgRaw,onReady,attempt+1); if(relay===r) relay=n; } else onReady&&onReady(false); } },9000);
+  cl.on('connect',()=>{ r.ok=true; clearTimeout(failT); cl.subscribe(base+(role==='host'?'h':'g-'+r.sid),{qos:0},()=>onReady&&onReady(true)); });
+  cl.on('message',(t,buf)=>{ let m; try{ m=JSON.parse(buf.toString()); }catch(e){ return; } onMsgRaw(m,r); });
+  return r;
+}
+const BLOCKED_MSG='Could not connect through the direct link or the relay. Check both devices are online, then try a new room, a phone hotspot, or "Connect manually".';
 const $=id=>document.getElementById(id);
 const picCache=new Map();
 function cardPic(k){ if(picCache.has(k)) return picCache.get(k); const c=C[k]; const cv2=document.createElement('canvas'); cv2.width=cv2.height=96; const x=cv2.getContext('2d');
@@ -1716,7 +1733,10 @@ $('elixTicks').innerHTML='<i></i>'.repeat(10);
 
 /* ---------------- networking ---------------- */
 function bindTransport(t,isHost){
-  transport=t;
+  if(transport) return;
+  transport=t; clearTimeout(joinTimer);
+  if(!t.relay&&relay){ relay.end(); relay=null; }
+  if(t.relay) toast('Connected through the relay');
   if(isHost){ mode='host'; status('Friend connected, waiting for their deck…'); }
   else { mode='guest'; mySide=1; view=null; transport.send({t:'deck',d:myDeck}); showGame(); toast('Connected! Waiting for host…'); }
 }
@@ -1733,20 +1753,38 @@ function onMsg(m){
   }
 }
 function onClose(){ if(mode==='host'||mode==='guest'){ transport=null; showOver('Disconnected','Your friend left the game.',false); } }
-function teardown(){ try{peer&&peer.destroy();}catch(e){} try{pc&&pc.close();}catch(e){} peer=null;pc=null;transport=null;mode=null;G=null;view=null;prevSnap=null;guestDeck=null; }
+function teardown(){ try{relay&&relay.end();}catch(e){} relay=null; relayVia=false; try{peer&&peer.destroy();}catch(e){} try{pc&&pc.close();}catch(e){} peer=null;pc=null;transport=null;mode=null;G=null;view=null;prevSnap=null;guestDeck=null; }
 function makeCode(){const a='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return Array.from({length:5},()=>a[Math.random()*a.length|0]).join('');}
+function hostRelay(code){
+  relay=relayStart(code,'host',(m,r)=>{
+    if(m.t==='hello'&&m.sid){ if(transport&&r.peer&&r.peer!=='g-'+m.sid) return; if(transport&&!r.peer) return;
+      if(!r.peer){ r.peer='g-'+m.sid; relayVia=true; bindTransport({send:o=>r.send(o),relay:1},true); } r.send({t:'welcome'}); return; }
+    if(r.peer&&m.from===r.peer.slice(2)) onMsg(m);
+  },ok=>{ if(!ok&&!transport) console.warn('Relay unavailable'); });
+}
 async function hostRoom(){
   if(!window.Peer){status('Could not load the room library. Use "Connect manually" below.');return;}
   teardown(); const code=makeCode(); status('Opening room…');
   const cfg=await getIce();
   peer=new Peer(PREFIX+code,{config:cfg,debug:1});
   peer.on('open',()=>{ $('roomCode').textContent=code; status('Send this code to your friend. Waiting for them to join…'); });
+  hostRelay(code);
   peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
-  peer.on('connection',conn=>{ if(transport){conn.close();return;} status('Friend found, opening direct connection…'); const t=setTimeout(()=>{ if(!transport) status(BLOCKED_MSG); },15000);
+  peer.on('connection',conn=>{ if(transport){conn.close();return;} status('Friend found, opening direct connection…');
     conn.on('open',()=>bindTransport({send:o=>conn.open&&conn.send(o)},true)); conn.on('data',onMsg); conn.on('close',onClose); });
   peer.on('error',e=>{ if(e.type==='unavailable-id') hostRoom(); else status('Room error: '+(e.type||e.message)); });
 }
 let joinTimer=0;
+function guestRelay(code){
+  if(transport||relay) return;
+  status('Direct link blocked, connecting through the relay…');
+  let hello=0, giveUp=setTimeout(()=>{ if(!transport){ clearInterval(hello); status(BLOCKED_MSG); } },20000);
+  relay=relayStart(code,'guest',(m,r)=>{
+    if(m.t==='welcome'&&!transport){ clearInterval(hello); clearTimeout(giveUp); relayVia=true; bindTransport({send:o=>r.send({...o,from:r.sid}),relay:1},false); return; }
+    if(transport) onMsg(m);
+  },ok=>{ if(!ok){ clearTimeout(giveUp); status(BLOCKED_MSG); return; }
+    const r=relay; r.peer='h'; const say=()=>r.cl.publish(r.base+'h',JSON.stringify({t:'hello',sid:r.sid}),{qos:0}); say(); hello=setInterval(()=>{ if(transport) clearInterval(hello); else say(); },1000); });
+}
 async function joinRoom(){
   const code=$('joinCode').value.trim().toUpperCase();
   if(code.length!==5){status('Enter the 5-letter code.');return;}
@@ -1757,14 +1795,14 @@ async function joinRoom(){
   peer=new Peer(PREFIX+'g-'+makeCode()+makeCode(),{config:cfg,debug:1});
   clearTimeout(joinTimer);
   joinTimer=setTimeout(()=>{ if(!transport) status('Still connecting… Check the code, make sure your friend is still on the "Waiting" screen, or use "Connect manually" below.'); },15000);
-  peer.on('open',()=>{ status('Found the server, connecting to the room…'); clearTimeout(joinTimer); joinTimer=setTimeout(()=>{ if(!transport) status(BLOCKED_MSG); },15000);
+  peer.on('open',()=>{ status('Found the server, connecting to the room…'); clearTimeout(joinTimer); joinTimer=setTimeout(()=>{ if(!transport) guestRelay(code); },6000);
     const conn=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});
     conn.on('open',()=>{ clearTimeout(joinTimer); bindTransport({send:o=>conn.open&&conn.send(o)},false); });
     conn.on('data',onMsg); conn.on('close',onClose);
     conn.on('error',e=>status('Connection error: '+(e.type||e.message||e)));
   });
   peer.on('disconnected',()=>{ if(!transport) try{peer.reconnect();}catch(e){} });
-  peer.on('error',e=>{ clearTimeout(joinTimer); status(e.type==='peer-unavailable'?'No room with that code. Check the code, or ask your friend to create a new room.':'Connection error: '+(e.type||e.message)); });
+  peer.on('error',e=>{ clearTimeout(joinTimer); if(e.type==='peer-unavailable') status('No room with that code. Check the code, or ask your friend to create a new room.'); else if(!transport) guestRelay(code); });
 }
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
@@ -1883,7 +1921,7 @@ function simTick(){
   acc+=dt; let n=0;
   while(acc>=TICK&&n<40){ Sim.step(G,TICK); if(mode==='bot') Sim.botThink(G,1,TICK,botState); acc-=TICK; n++; }
   if(n>=40) acc=0;
-  if(mode==='host'&&transport){ sendT+=dt; if(sendT>=SEND_EVERY){ sendT=0; transport.send({t:'s',s:Sim.snapshot(G,1)}); } }
+  if(mode==='host'&&transport){ sendT+=dt; if(sendT>=(transport.relay?0.1:SEND_EVERY)){ sendT=0; transport.send({t:'s',s:Sim.snapshot(G,1)}); } }
 }
 let ticker=null;
 try{ ticker=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000/60)'],{type:'text/javascript'}))); ticker.onmessage=simTick; }
